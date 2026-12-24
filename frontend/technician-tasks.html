@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teknisyen Paneli — ThermoFix</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<nav class="navbar navbar-dark bg-primary">
+    <div class="container">
+        <a class="navbar-brand" href="#">ThermoFix — Saha Teknisyeni</a>
+        <div class="d-flex align-items-center gap-3 text-white">
+            <span id="userName" class="small"></span>
+            <button class="btn btn-outline-light btn-sm" onclick="logout()">Çıkış</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container my-4">
+    <div id="alertBox"></div>
+    <div class="card p-3">
+        <h5 class="fw-bold mb-3">Atanan Saha Görevlerim</h5>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Takip</th>
+                    <th>Müşteri / Adres</th>
+                    <th>Cihaz & Arıza</th>
+                    <th>Durum</th>
+                    <th>İşlemler</th>
+                </tr>
+                </thead>
+                <tbody id="tasksTable"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Teklif Modal -->
+<div class="modal fade" id="quoteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form class="modal-content" id="quoteForm">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Dijital Fiyat Teklifi Oluştur</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="quoteRequestId">
+                <div class="mb-3">
+                    <label class="form-label">Yedek Parça Seç</label>
+                    <select id="partSelect" class="form-select"></select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Adet</label>
+                    <input type="number" id="partQty" class="form-control" value="1" min="1">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">İşçilik Ücreti (₺)</label>
+                    <input type="number" id="laborFee" class="form-control" value="550" min="0" required>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-warning fw-semibold">Teklifi Gönder</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/api.js"></script>
+<script>
+    const user = requireAuth('TEKNISYEN');
+    const quoteModal = new bootstrap.Modal(document.getElementById('quoteModal'));
+    if (user) {
+        document.getElementById('userName').textContent = user.full_name;
+        loadData();
+    }
+
+    async function loadData() {
+        try {
+            const [tasks, parts] = await Promise.all([
+                apiRequest('/technician/tasks'),
+                apiRequest('/technician/parts')
+            ]);
+
+            document.getElementById('partSelect').innerHTML = parts.map(p =>
+                `<option value="${p.id}">${p.name} — ${p.unit_price} ₺ (Stok: ${p.stock_qty})</option>`
+            ).join('');
+
+            const tbody = document.getElementById('tasksTable');
+            if (!tasks.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Size atanmış görev bulunmuyor.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = tasks.map(t => `
+          <tr>
+            <td class="fw-semibold">${t.tracking_code}<div class="small text-muted">${t.time_slot}</div></td>
+            <td>${t.customer_name}<div class="small text-muted">${t.district_name} — ${t.full_address}</div></td>
+            <td>${t.brand} ${t.model}<div class="small text-muted">${t.issue_description}</div></td>
+            <td>${statusBadge(t.status)}</td>
+            <td class="d-flex flex-wrap gap-1">
+              <button class="btn btn-outline-primary btn-sm" onclick="updateStatus(${t.id}, 'Yolda')">Yoldayım</button>
+              <button class="btn btn-outline-info btn-sm" onclick="updateStatus(${t.id}, 'Adreste')">Adresteyim</button>
+              <button class="btn btn-warning btn-sm" onclick="openQuote(${t.id})">Teklif</button>
+              <button class="btn btn-success btn-sm" onclick="updateStatus(${t.id}, 'Tamamlandi')">Tamamla</button>
+            </td>
+          </tr>`).join('');
+        } catch (err) {
+            showAlert('alertBox', err.message, 'danger');
+        }
+    }
+
+    async function updateStatus(id, status) {
+        try {
+            const res = await apiRequest(`/technician/tasks/${id}/status`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status })
+            });
+            showAlert('alertBox', res.message, 'success');
+            loadData();
+        } catch (err) {
+            showAlert('alertBox', err.message, 'danger');
+        }
+    }
+
+    function openQuote(requestId) {
+        document.getElementById('quoteRequestId').value = requestId;
+        quoteModal.show();
+    }
+
+    document.getElementById('quoteForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            await apiRequest('/technician/quotes', {
+                method: 'POST',
+                body: JSON.stringify({
+                    request_id: Number(document.getElementById('quoteRequestId').value),
+                    labor_fee: Number(document.getElementById('laborFee').value),
+                    items: [{
+                        part_id: Number(document.getElementById('partSelect').value),
+                        quantity: Number(document.getElementById('partQty').value)
+                    }]
+                })
+            });
+            quoteModal.hide();
+            showAlert('alertBox', 'Teklif müşteriye gönderildi ve stok güncellendi.', 'success');
+            loadData();
+        } catch (err) {
+            showAlert('alertBox', err.message, 'danger');
+        }
+    });
+</script>
+</body>
+</html>

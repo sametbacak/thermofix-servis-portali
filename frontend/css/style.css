@@ -1,0 +1,41 @@
+:root {
+    --tfx-primary: #0f4c81;
+    --tfx-accent: #f97316;
+    --tfx-bg: #f4f7fb;
+}
+
+body {
+    background-color: var(--tfx-bg);
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    min-height: 100vh;
+}
+
+.navbar-brand {
+    font-weight: 700;
+    letter-spacing: 0.4px;
+}
+
+.hero-section {
+    background: linear-gradient(135deg, #0f4c81 0%, #1d6fa5 100%);
+    color: #fff;
+    padding: 80px 0;
+    border-radius: 0 0 24px 24px;
+}
+
+.card {
+    border: none;
+    border-radius: 14px;
+    box-shadow: 0 4px 16px rgba(15, 76, 129, 0.08);
+}
+
+.status-badge {
+    font-size: 0.78rem;
+    padding: 0.4em 0.75em;
+    border-radius: 50px;
+    font-weight: 600;
+}
+
+.auth-card {
+    max-width: 440px;
+    margin: 60px auto;
+}
